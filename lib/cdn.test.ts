@@ -78,6 +78,20 @@ describe("loadCdnData", () => {
     vi.unstubAllGlobals();
   });
 
+  it("skips a feature whose body carries a newer schema", async () => {
+    await stubCdn([
+      { name: "stationary", items: [{ id: "s1" }] },
+      { name: "medium-speed", items: [] },
+      { name: "repairs", items: [] },
+      { name: "traffic", items: [{ id: "t1" }], schema: 2 },
+    ]);
+    const data = await loadCdnData();
+    expect(data.stationary).toHaveLength(1);
+    // the shape grew past what this client reads — the layer stays off
+    expect(data.traffic).toEqual([]);
+    vi.unstubAllGlobals();
+  });
+
   it("leaves a feature the manifest doesn't carry empty", async () => {
     await stubCdn([
       { name: "stationary", items: [{ id: "s1" }] },
