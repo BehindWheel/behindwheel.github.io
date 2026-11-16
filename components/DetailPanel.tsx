@@ -153,11 +153,16 @@ function detailRows(detail: Detail) {
     return (
       <>
         <Row
-          label="Направление"
-          value={sensor.bidirectional ? "Двухсторонняя" : "Односторонняя"}
+          icon="bidirectional"
+          label="Движение"
+          value={sensor.bidirectional ? "В обе стороны" : "В одну сторону"}
         />
-        <Row label="Область" value={regionName(sensor.region)} />
-        <Row label="Обновлено" value={formatDate(sensor.updateTime)} />
+        {sensor.direction !== null && (
+          <Row icon="route" label="Направление" value={sensor.direction} />
+        )}
+        <Row icon="map-pin" label="Область" value={regionName(sensor.region)} />
+        <Row icon="check-circle" label="Проверен" value={sensor.verified ? "Да" : "Нет"} />
+        <Row icon="clock" label="Обновлено" value={formatDate(sensor.updateTime)} />
       </>
     );
   }
