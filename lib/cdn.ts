@@ -67,6 +67,20 @@ export type RoadRepair = {
   distance?: number;
 };
 
+// The traffic sensors: points with an OSM-derived view angle and a human
+// direction phrase; the domain carries no speed limits.
+export type TrafficCamera = {
+  id: string;
+  name: string;
+  point: CdnPoint;
+  direction: string | null;
+  angle: number;
+  bidirectional: boolean;
+  region: string;
+  updateTime: string;
+  verified: boolean;
+};
+
 // The CDN regions are latin slugs; the UI reads them as the Belarusian
 // oblast names in the nominative — the panel row is labeled «Область».
 // A slug outside the map passes through unchanged.
@@ -100,10 +114,11 @@ export type CdnData = {
   stationary: StationaryCamera[];
   mediumSpeed: MediumSpeedCamera[];
   repairs: RoadRepair[];
+  traffic: TrafficCamera[];
 };
 
 // A CDN that never answers would otherwise leave the map on its loading
-// face forever — no error, no retry. 15s is generous for three ~25KB files;
+// face forever — no error, no retry. 15s is generous for four ~25KB files;
 // past that the error state with its retry button beats a silent spinner.
 const FETCH_TIMEOUT_MS = 15_000;
 
@@ -136,6 +151,7 @@ const SUPPORTED_SCHEMA: Record<string, number> = {
   stationary: 1,
   "medium-speed": 1,
   repairs: 1,
+  traffic: 1,
 };
 
 // The CDN sets max-age=0 + must-revalidate + ETag on every file, so plain
@@ -143,10 +159,13 @@ const SUPPORTED_SCHEMA: Record<string, number> = {
 // costs nothing. No manual ETag cache is needed on top of that.
 export async function loadCdnData(): Promise<CdnData> {
   const manifest = await fetchJson<CdnManifest>(`${CDN_BASE}/manifest.json`);
+  // A feature the manifest doesn't carry yet — the publisher hasn't shipped
+  // it — leaves its collection empty instead of breaking the whole map: the
+  // site must keep showing the layers it does have.
   const featureItems = async <T>(name: string): Promise<T[]> => {
     const entry = manifest.features[name];
     if (!entry) {
-      throw new Error(`manifest.json: feature "${name}" is missing`);
+      return [];
     }
     const payload = await fetchJson<{ schema?: number; items: T[] }>(`${CDN_BASE}${entry.url}`);
     const supported = SUPPORTED_SCHEMA[name];
@@ -160,15 +179,17 @@ export async function loadCdnData(): Promise<CdnData> {
     }
     return payload.items;
   };
-  const [stationary, mediumSpeed, repairs] = await Promise.all([
+  const [stationary, mediumSpeed, repairs, traffic] = await Promise.all([
     featureItems<StationaryCamera>("stationary"),
     featureItems<MediumSpeedCamera>("medium-speed"),
     featureItems<RoadRepair>("repairs"),
+    featureItems<TrafficCamera>("traffic"),
   ]);
   return {
     generatedAt: manifest.generatedAt,
     stationary,
     mediumSpeed,
     repairs,
+    traffic,
   };
 }
