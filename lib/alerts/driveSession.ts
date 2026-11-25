@@ -114,7 +114,6 @@ export class DriveSession {
     if (restoreCamera) {
       this.map.easeTo({
         pitch: 0,
-        padding: { top: 0 },
         duration: 600,
         easing: (t) => t,
       });
@@ -133,6 +132,7 @@ export class DriveSession {
     this.location = location;
     this.gpsError = null;
 
+    this.arrow.setVerticalOffset(this.map.getContainer().clientHeight / 6);
     this.arrow.update(location.latLng, location.bearing, location.speed > 0);
     if (Date.now() >= this.cameraPausedUntil) {
       this.followCamera(location);
@@ -162,14 +162,12 @@ export class DriveSession {
     // Center always glides to the fix; the zoom moves only when the dynamic
     // calculator steps it — a per-fix zoom set would fight the user's pinch.
     const next = Math.abs(zoom - current) >= 0.05 ? zoom : undefined;
-    // The app keeps the driver at two thirds of the map height, leaving the
-    // lower third for its controls. Top padding moves MapLibre's camera center
-    // down by the same amount, so the fix lands on that line.
-    const topPadding = Math.round(this.map.getContainer().clientHeight / 3);
+    // Center on the fix and keep the map padding untouched. The user arrow
+    // carries the app's one-sixth-height offset in screen space, so entering
+    // or leaving drive does not shift every other DOM marker.
     this.map.easeTo({
       center: [location.latLng.lng, location.latLng.lat],
       pitch: NAVIGATION_CAMERA_PITCH,
-      padding: { top: topPadding },
       duration: NAVIGATION_ANIMATION_MS,
       easing: (t) => t,
       ...(next !== undefined ? { zoom: next } : {}),

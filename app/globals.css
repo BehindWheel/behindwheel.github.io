@@ -133,7 +133,7 @@ div.map-container {
 /* Map controls in the dashboard's Fluent skin — a themed 8px card with the
    soft shadow, 34px square buttons with a hairline divider (the two-class
    selector outranks maplibregl.css's own group skin and its per-button
-   rounding). A single-button card — the geolocate ⌖ — reads better round. */
+   rounding). Zoom and geolocate share the same card shape. */
 .map-container .maplibregl-ctrl.maplibregl-ctrl-group {
   border: none;
   border-radius: 8px;
@@ -161,11 +161,6 @@ div.map-container {
   background: var(--panel-hover);
 }
 
-.map-container
-  .maplibregl-ctrl.maplibregl-ctrl-group:has(> button.maplibregl-ctrl-geolocate) {
-  border-radius: 50%;
-}
-
 /* Fluent glyphs instead of the stock sprites: the mask draws the icon in
    currentColor, the same trick as the dashboard's .svg-icon. The extra
    class outranks maplibre.css's own icon background-image (a tie falls to
@@ -181,18 +176,15 @@ div.map-container {
 }
 
 .map-container .maplibregl-ctrl-zoom-in .maplibregl-ctrl-icon {
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E")
-    no-repeat center / contain;
+  mask: url("/icons/add.svg") no-repeat center / contain;
 }
 
 .map-container .maplibregl-ctrl-zoom-out .maplibregl-ctrl-icon {
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round'%3E%3Cpath d='M5 12h14'/%3E%3C/svg%3E")
-    no-repeat center / contain;
+  mask: url("/icons/remove.svg") no-repeat center / contain;
 }
 
 .map-container .maplibregl-ctrl-geolocate .maplibregl-ctrl-icon {
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='8'/%3E%3Cpath d='M22 12h-4M6 12H2M12 6V2M12 22v-4'/%3E%3C/svg%3E")
-    no-repeat center / contain;
+  mask: url("/icons/geo.svg") no-repeat center / contain;
 }
 
 /* The stock sheet dims a disabled control's glyph to 0.25 opacity — with
@@ -256,10 +248,14 @@ div.map-container {
     no-repeat center / contain;
 }
 
-/* the control cards stack with a breathing gap, at the same 12px inset as
-   the filter button's corner (the ⓘ attribution rides the same container) */
+/* The zoom/geo stack rides the right edge at mid-height, clear of the map's
+   bottom corners and the drive button. */
 .map-container .maplibregl-ctrl-bottom-right {
-  padding: 0 12px 12px 0;
+  top: 50%;
+  right: 0;
+  bottom: auto;
+  padding: 0 12px 0 0;
+  transform: translateY(-50%);
 }
 
 .map-container .maplibregl-ctrl-bottom-right .maplibregl-ctrl {
@@ -268,6 +264,13 @@ div.map-container {
 
 .map-container .maplibregl-ctrl-bottom-right .maplibregl-ctrl + .maplibregl-ctrl {
   margin-top: 10px;
+}
+
+/* Geolocate is a one-button group, so it needs the zoom group's corner
+   treatment on the button itself as well as its wrapper. */
+.map-container .maplibregl-ctrl-geolocate {
+  overflow: hidden;
+  border-radius: 8px;
 }
 
 /* Drive mode follows the driver, so the zoom/geo group stays out of the way.
@@ -411,15 +414,14 @@ div.map-container {
   }
 }
 
-/* The filter toggle sits top-left; the layer panel opens under it and stays
-   off the map while nobody needs it. Both ride the themed panel tokens like
-   the detail drawer — an earlier call kept them always-white, the theming is
-   the consistent surface now. The skin is the dashboard's Fluent card: 8px
-   corners, no border, the soft shadow-2/shadow-16 tokens, 34px buttons. */
+/* The filter toggle sits top-right. Both it and the panel ride the themed
+   panel tokens like the detail drawer — an earlier call kept them
+   always-white, the theming is the consistent surface now. */
 .filter-button {
   position: absolute;
   top: 12px;
-  left: 12px;
+  right: 12px;
+  left: auto;
   z-index: 10;
   display: flex;
   width: 34px;
@@ -438,11 +440,6 @@ div.map-container {
   background: var(--panel-hover);
 }
 
-/* the theme toggle rides right of the filter toggle, the same 34px round */
-.theme-button {
-  left: 54px;
-}
-
 /* the toggle glyphs read at the map controls' 18px, not the button's 1em */
 .filter-button .svg-icon {
   width: 18px;
@@ -457,8 +454,9 @@ div.map-container {
 .panel {
   position: absolute;
   top: 64px;
-  left: 12px;
-  z-index: 10;
+  right: 12px;
+  left: auto;
+  z-index: 20;
   width: 276px;
   overflow: hidden;
   color: var(--foreground);
@@ -466,7 +464,43 @@ div.map-container {
   border: 1px solid var(--panel-border);
   border-radius: 8px;
   box-shadow: 0 8px 16px rgba(0, 0, 0, 0.14), 0 0 2px rgba(0, 0, 0, 0.12);
-  animation: panel-fade 150ms ease-out;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 150ms ease, visibility 0s linear 150ms;
+}
+
+.panel.panel-open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition-delay: 0s;
+}
+
+/* Mobile-only scrim and grab handle; the desktop popover has neither. */
+.panel-backdrop {
+  display: none;
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  padding: 0;
+  border: 0;
+  background: rgb(0 0 0 / 0.35);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 220ms ease, visibility 0s linear 220ms;
+}
+
+.panel-backdrop-open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition-delay: 0s;
+}
+
+.panel-handle {
+  display: none;
 }
 
 /* a compact popover: the header and the footer pin the edges, the layer rows
@@ -519,6 +553,16 @@ div.map-container {
   background: var(--panel-hover);
 }
 
+.panel-theme-row {
+  width: 100%;
+  border: 0;
+  border-top: 1px solid var(--divider);
+  background: none;
+  color: var(--foreground);
+  font: inherit;
+  text-align: left;
+}
+
 .panel-row input {
   flex: none;
   width: 16px;
@@ -526,21 +570,17 @@ div.map-container {
   accent-color: #2563eb;
 }
 
-/* The data status follows the theme toggle on the top control row. It can
-   wrap on a narrow phone rather than running under the map controls. */
+/* The feed status is part of the filter dialog, not another floating map
+   control. Its footer keeps the loading/freshness text quiet but readable. */
+.panel-status {
+  padding: 10px 14px;
+  border-top: 1px solid var(--divider);
+}
+
 .data-pill {
-  position: absolute;
-  top: 29px;
-  left: 100px;
-  z-index: 5;
-  max-width: calc(100% - 112px);
-  padding: 5px 12px;
-  transform: translateY(-50%);
-  border-radius: 999px;
-  background: var(--panel-bg);
-  border: 1px solid var(--panel-border);
   color: var(--muted);
   font-size: 12px;
+  text-align: left;
 }
 
 /* A stalled feed reads as a warning, not as an error — the text just takes
@@ -756,6 +796,57 @@ div.map-container {
 @media (max-width: 767px) {
   .drag-handle-hint {
     animation: handle-hint 700ms ease-in-out 700ms 2;
+  }
+}
+
+/* The filter popover becomes a bottom sheet on phones. It stays mounted while
+   closed so the transform can run in both directions. */
+@media (max-width: 767px) {
+  .panel-backdrop {
+    display: block;
+  }
+
+  .panel {
+    top: auto;
+    right: 0;
+    left: 0;
+    bottom: 0;
+    width: 100%;
+    max-height: calc(100% - 64px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-bottom: env(safe-area-inset-bottom);
+    background: var(--surface);
+    border: 0;
+    border-radius: 18px 18px 0 0;
+    box-shadow: 0 -8px 24px rgb(0 0 0 / 0.24);
+    opacity: 1;
+    transform: translateY(calc(100% + 24px));
+    transition:
+      transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      visibility 0s linear 260ms;
+  }
+
+  .panel.panel-open {
+    transform: translateY(0);
+    transition-delay: 0s;
+  }
+
+  .panel-handle {
+    display: block;
+    width: 36px;
+    height: 4px;
+    margin: 8px auto 4px;
+    border-radius: 999px;
+    background: var(--divider);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel,
+  .panel-backdrop {
+    transition-duration: 0.01ms;
+    transition-delay: 0s;
   }
 }
 
@@ -1086,8 +1177,8 @@ div.map-container {
   --icon: url("/icons/truck.svg");
 }
 
-.icon-filter {
-  --icon: url("/icons/filter.svg");
+.icon-more {
+  --icon: url("/icons/more.svg");
 }
 
 .icon-sun {
@@ -1338,14 +1429,15 @@ div.map-container {
 }
 
 /* The drive mode (DriveOverlay, lib/alerts/driveSession.ts): the mobile
-   app's 56dp PrimaryCircleButton, with its Material primary pair, 24dp glyph
-   and 6dp elevation. Arrow starts the drive; undo ends it. */
+   app's primary-circle skin at 48px, with its Material primary pair, 24dp
+   glyph and 6dp elevation. Arrow starts the drive; undo ends it. */
 .drive-button {
   top: auto;
+  right: auto;
   left: 16px;
-  bottom: 32px;
-  width: 56px;
-  height: 56px;
+  bottom: 16px;
+  width: 48px;
+  height: 48px;
   color: var(--drive-button-fg);
   background: var(--drive-button-bg);
   box-shadow: 0 3px 6px rgba(0, 0, 0, 0.3);
@@ -1358,6 +1450,47 @@ div.map-container {
 .drive-button .svg-icon {
   width: 24px;
   height: 24px;
+}
+
+.drive-button-icons {
+  position: relative;
+  display: block;
+  width: 24px;
+  height: 24px;
+}
+
+.drive-button-icons .svg-icon {
+  position: absolute;
+  inset: 0;
+  transition:
+    opacity 180ms ease,
+    transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.drive-icon-start {
+  opacity: 1;
+  transform: scale(1) rotate(0deg);
+}
+
+.drive-icon-stop {
+  opacity: 0;
+  transform: scale(0.6) rotate(-45deg);
+}
+
+.drive-button-active .drive-icon-start {
+  opacity: 0;
+  transform: scale(0.6) rotate(45deg);
+}
+
+.drive-button-active .drive-icon-stop {
+  opacity: 1;
+  transform: scale(1) rotate(0deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drive-button-icons .svg-icon {
+    transition-duration: 0.01ms;
+  }
 }
 
 /* The alert cards sit top-center — the app's drive alerts column. Same panel

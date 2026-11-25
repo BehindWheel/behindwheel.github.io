@@ -8,6 +8,8 @@ import { GPS_ERROR_INSECURE } from "./messages";
 const { markerInstances, audioLog, easeCalls } = vi.hoisted(() => ({
   markerInstances: [] as {
     lngLat: [number, number];
+    element: { style: { translate?: string } };
+    getElement: () => { style: { translate?: string } };
     setLngLat: (p: [number, number]) => unknown;
     addTo: () => unknown;
     remove: () => void;
@@ -18,10 +20,14 @@ const { markerInstances, audioLog, easeCalls } = vi.hoisted(() => ({
 
 vi.mock("maplibre-gl", () => ({
   Marker: class {
-    element = document.createElement("div");
+    element: { style: { translate?: string } };
     lngLat: [number, number] = [0, 0];
-    constructor() {
+    constructor(options: { element: { style: { translate?: string } } }) {
+      this.element = options.element;
       markerInstances.push(this);
+    }
+    getElement() {
+      return this.element;
     }
     setLngLat(lngLat: [number, number]) {
       this.lngLat = lngLat;
@@ -209,12 +215,20 @@ describe("DriveSession", () => {
     expect(easeCalls.length).toBeGreaterThan(1);
     const followCall = easeCalls[easeCalls.length - 2];
     expect(followCall.pitch).toBe(55);
-    expect(followCall.padding).toEqual({ top: 200 });
+    expect((followCall.center as [number, number])[0]).toBeCloseTo(
+      camera.position.lng,
+      2,
+    );
+    expect((followCall.center as [number, number])[1]).toBeCloseTo(
+      camera.position.lat,
+      2,
+    );
+    expect(followCall).not.toHaveProperty("padding");
     expect(followCall.zoom).toBeCloseTo(14.3, 1);
 
-    // Stopping returns the browsing map to its flat, unpadded view.
+    // Stopping returns the browsing map to its flat view.
     expect(easeCalls[easeCalls.length - 1].pitch).toBe(0);
-    expect(easeCalls[easeCalls.length - 1].padding).toEqual({ top: 0 });
+    expect(easeCalls[easeCalls.length - 1]).not.toHaveProperty("padding");
 
     // The voice queue: camera phrase, then the limit phrase, then the
     // over-speed one — and the tracker keeps the repeats silent.

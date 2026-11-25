@@ -2,6 +2,44 @@ import { expect, test } from "@playwright/test";
 import { pickStationary } from "./support/cdn";
 import { ensureMapReady, mapStyleLayerIds } from "./support/page";
 
+test("zoom and geolocation controls sit at the right mid-height", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const controlsLocator = page.locator(".maplibregl-ctrl-bottom-right");
+  const zoomLocator = page.locator(".drive-zoom-controls");
+  const geolocateLocator = page.locator(".maplibregl-ctrl-geolocate");
+  await expect(controlsLocator).toBeVisible();
+  await expect(geolocateLocator).toHaveCSS("border-radius", "8px");
+  await expect(geolocateLocator).toHaveCSS("overflow", "hidden");
+  for (const [selector, asset] of [
+    [".maplibregl-ctrl-zoom-in .maplibregl-ctrl-icon", "/icons/add.svg"],
+    [".maplibregl-ctrl-zoom-out .maplibregl-ctrl-icon", "/icons/remove.svg"],
+    [".maplibregl-ctrl-geolocate .maplibregl-ctrl-icon", "/icons/geo.svg"],
+  ] as const) {
+    const mask = await page
+      .locator(selector)
+      .evaluate((element) => getComputedStyle(element).maskImage);
+    expect(mask).toContain(asset);
+  }
+
+  const map = await page.locator(".maplibregl-map").boundingBox();
+  const controls = await controlsLocator.boundingBox();
+  const zoom = await zoomLocator.boundingBox();
+  const geolocate = await geolocateLocator.boundingBox();
+  expect(map).not.toBeNull();
+  expect(controls).not.toBeNull();
+  expect(zoom).not.toBeNull();
+  expect(geolocate).not.toBeNull();
+  expect(zoom!.y + zoom!.height).toBeLessThanOrEqual(geolocate!.y);
+  expect(geolocate!.y - (zoom!.y + zoom!.height)).toBeCloseTo(10, 0);
+  expect(
+    Math.abs(
+      controls!.y + controls!.height / 2 - (map!.y + map!.height / 2),
+    ),
+  ).toBeLessThan(2);
+  expect(map!.x + map!.width - (geolocate!.x + geolocate!.width)).toBeCloseTo(12, 0);
+});
+
 test("a dark-theme boot creates camera markers and basemap POIs", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   const errors: string[] = [];
@@ -56,7 +94,8 @@ test("stationary camera dots keep their original theme colors", async ({ page })
   await expect(dot).toHaveCSS("background-color", "rgb(24, 24, 27)");
 
   const markerCount = await markers.count();
-  await page.getByRole("button", { name: "Тёмная тема" }).click();
+  await page.getByRole("button", { name: "Показать фильтры" }).click();
+  await page.locator(".panel-theme-row").click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await expect(markers).toHaveCount(markerCount);
   await expect(dot).toHaveCSS("background-color", "rgb(35, 47, 52)");

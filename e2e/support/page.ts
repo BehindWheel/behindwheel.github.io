@@ -106,9 +106,7 @@ export async function installStubs(page: Page, fixes: GpsFix[]): Promise<void> {
 // run. On a healthy network the fallback never triggers.
 export async function ensureMapReady(page: Page): Promise<void> {
   const ready = () =>
-    page.evaluate(() =>
-      document.querySelector(".data-pill")?.textContent?.includes("Данные от"),
-    );
+    page.evaluate(() => document.querySelector(".sign-marker") !== null);
   const deadline = Date.now() + 15_000;
   while (Date.now() < deadline && !(await ready())) {
     await page.waitForTimeout(500);
@@ -141,8 +139,8 @@ export async function ensureMapReady(page: Page): Promise<void> {
       }
     });
     await page.waitForFunction(
-      () =>
-        document.querySelector(".data-pill")?.textContent?.includes("Данные от"),
+      () => document.querySelector(".sign-marker") !== null,
+      null,
       { timeout: 20_000 },
     );
   }

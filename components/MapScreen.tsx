@@ -410,49 +410,40 @@ export default function MapScreen() {
           aria-label={filtersOpen ? "Скрыть фильтры" : "Показать фильтры"}
           onClick={() => setFiltersOpen((open) => !open)}
         >
-          <span className="svg-icon icon-filter" aria-hidden="true" />
+          <span className="svg-icon icon-more" aria-hidden="true" />
         </button>
-        <button
-          type="button"
-          className="filter-button theme-button"
-          aria-label={theme === "dark" ? "Светлая тема" : "Тёмная тема"}
-          title={theme === "dark" ? "Светлая тема" : "Тёмная тема"}
-          onClick={toggleTheme}
-        >
-          <span
-            className={`svg-icon ${theme === "dark" ? "icon-sun" : "icon-moon"}`}
-            aria-hidden="true"
-          />
-        </button>
-        {/* The data status follows the theme toggle on the top control row.
-            It carries loading and freshness (announced politely); the error
-            gets its own alert card with the retry — it must not be missable. */}
-        {status === "error" ? (
+        {/* A failed feed stays visible on the map; the freshness status lives
+            inside the filter panel so the map controls keep a clear top row. */}
+        {status === "error" && (
           <div className="map-error" role="alert">
             <span>Не удалось загрузить данные: {errorMessage}</span>
             <button type="button" onClick={retry}>
               Повторить
             </button>
           </div>
-        ) : (
-          <p
-            className={`data-pill${stale ? " data-pill-stale" : ""}`}
-            role="status"
-          >
-            {status === "loading" && "Загрузка данных…"}
-            {status === "ready" &&
-              generatedAt &&
-              (stale
-                ? `Данные от ${formatGeneratedAt(generatedAt)} — устарели`
-                : `Данные от ${formatGeneratedAt(generatedAt)}`)}
-          </p>
         )}
         {/* The drive mode's chrome: the button lives at bottom-left, the cards
            and the over-speed sign ride the map while the mode runs. */}
         <DriveButton active={driveActive} onToggle={toggleDrive} />
         {driveActive && driveState && <DriveOverlay state={driveState} />}
-        {filtersOpen && (
-          <div className="panel" id="layer-panel" inert={backgroundInert ? true : undefined}>
+        <button
+          type="button"
+          className={`panel-backdrop${filtersOpen ? " panel-backdrop-open" : ""}`}
+          aria-label="Закрыть панель фильтров"
+          tabIndex={filtersOpen && compact ? 0 : -1}
+          inert={!filtersOpen || !compact ? true : undefined}
+          onClick={() => setFiltersOpen(false)}
+        />
+        <div
+          className={`panel${filtersOpen ? " panel-open" : ""}`}
+          id="layer-panel"
+          role={compact ? "dialog" : undefined}
+          aria-modal={compact ? true : undefined}
+          aria-labelledby="layer-panel-title"
+          aria-hidden={!filtersOpen}
+          inert={!filtersOpen || backgroundInert ? true : undefined}
+        >
+          <div className="panel-handle" aria-hidden="true" />
             {/* Search first — it's the primary way in once you know what
                you're looking for. Hits open the detail and fly to the sign. */}
             <div className="panel-search">
@@ -484,7 +475,7 @@ export default function MapScreen() {
                   <p className="panel-search-empty">Ничего не найдено</p>
                 ))}
             </div>
-            <div className="panel-title">Слои карты</div>
+            <div className="panel-title" id="layer-panel-title">Слои карты</div>
             <div className="panel-group" role="group" aria-label="Слои карты">
               <label className="panel-row">
                 <input
@@ -556,8 +547,33 @@ export default function MapScreen() {
                 />
               </span>
             </label>
+            <button
+              type="button"
+              className="panel-row panel-theme-row"
+              onClick={toggleTheme}
+            >
+              <span
+                className={`svg-icon panel-row-icon ${theme === "dark" ? "icon-sun" : "icon-moon"}`}
+                aria-hidden="true"
+              />
+              {theme === "dark" ? "Светлая тема" : "Тёмная тема"}
+            </button>
+            {status !== "error" && (
+              <div className="panel-status">
+                <p
+                  className={`data-pill${stale ? " data-pill-stale" : ""}`}
+                  role="status"
+                >
+                  {status === "loading" && "Загрузка данных…"}
+                  {status === "ready" &&
+                    generatedAt &&
+                    (stale
+                      ? `Данные от ${formatGeneratedAt(generatedAt)} — устарели`
+                      : `Данные от ${formatGeneratedAt(generatedAt)}`)}
+                </p>
+              </div>
+            )}
           </div>
-        )}
       </div>
       {panelOpen && (
         <DetailPanel detail={detail} onClose={closeDetail} fromUrl={fromUrl} />

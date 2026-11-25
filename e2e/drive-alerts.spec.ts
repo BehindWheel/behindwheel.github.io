@@ -9,20 +9,49 @@ import { audioLog, driverScreenOffset, ensureMapReady, installStubs, mapPitch, p
 // data and the voice files are the real page; only the geolocation feed and
 // (when playback is unavailable) the phrase completion are stubbed.
 
-test("the data status follows the theme toggle on a narrow screen", async ({ page }) => {
+test("narrow screen keeps the drive button low and the status inside filters", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await page.goto("/");
   await ensureMapReady(page);
 
-  const theme = await page.getByRole("button", { name: /тема$/ }).boundingBox();
-  const status = await page.locator(".data-pill").boundingBox();
-  expect(theme).not.toBeNull();
-  expect(status).not.toBeNull();
-  expect(status!.x).toBeGreaterThanOrEqual(theme!.x + theme!.width);
-  expect(
-    Math.abs(status!.y + status!.height / 2 - (theme!.y + theme!.height / 2)),
-  ).toBeLessThan(2);
-  expect(status!.x + status!.width).toBeLessThanOrEqual(320);
+  const drive = await page.locator(".drive-button").boundingBox();
+  const filterButton = page.getByRole("button", { name: "Показать фильтры" });
+  const filter = await filterButton.boundingBox();
+  const panel = page.locator(".panel");
+  const backdrop = page.locator(".panel-backdrop");
+  expect(drive).not.toBeNull();
+  expect(filter).not.toBeNull();
+  await expect(filterButton.locator(".icon-more")).toHaveCount(1);
+  expect(320 - (filter!.x + filter!.width)).toBeCloseTo(12, 0);
+  await expect(page.locator(".theme-button")).toHaveCount(0);
+  expect(640 - (drive!.y + drive!.height)).toBeCloseTo(16, 0);
+  await expect(panel).toBeHidden();
+  await expect(backdrop).toBeHidden();
+
+  await page.getByRole("button", { name: "Показать фильтры" }).click();
+  await expect(panel).toHaveClass(/panel-open/);
+  await expect(panel).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 0)");
+  await expect(backdrop).toBeVisible();
+  await expect(page.locator(".panel .data-pill")).toContainText("Данные от");
+  await expect(page.locator(".panel .data-pill")).toBeVisible();
+  await expect(page.locator(".panel .data-pill")).toHaveCSS("text-align", "left");
+  const themeToggle = page.locator(".panel-theme-row");
+  await expect(themeToggle).toHaveText("Тёмная тема");
+  await themeToggle.click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(themeToggle).toHaveText("Светлая тема");
+  const panelBox = await panel.boundingBox();
+  expect(panelBox).not.toBeNull();
+  expect(panelBox!.x).toBe(0);
+  expect(panelBox!.width).toBe(320);
+  expect(panelBox!.y + panelBox!.height).toBeCloseTo(640, 0);
+
+  await page
+    .getByRole("button", { name: "Закрыть панель фильтров" })
+    .click({ position: { x: 5, y: 5 } });
+  await expect(panel).not.toHaveClass(/panel-open/);
+  await expect(panel).toBeHidden();
+  await expect(backdrop).toBeHidden();
 });
 
 test("approaching a camera plays the voice warning chain", async ({ page }) => {
@@ -83,15 +112,20 @@ test("stopping the drive hands the position display back", async ({ page }) => {
   await ensureMapReady(page);
 
   const driveButton = page.locator(".drive-button");
-  await expect(driveButton).toHaveCSS("width", "56px");
-  await expect(driveButton).toHaveCSS("height", "56px");
+  const startIcon = driveButton.locator(".icon-drive-start");
+  const stopIcon = driveButton.locator(".icon-undo");
+  await expect(driveButton).toHaveCSS("width", "48px");
+  await expect(driveButton).toHaveCSS("height", "48px");
   await expect(driveButton).toHaveCSS("background-color", "rgb(35, 47, 52)");
-  await expect(page.locator(".drive-button .icon-drive-start")).toHaveCount(1);
+  await expect(startIcon).toHaveCSS("opacity", "1");
+  await expect(stopIcon).toHaveCSS("opacity", "0");
+  await expect(startIcon).toHaveCSS("transition-property", "opacity, transform");
   await page.getByRole("button", { name: DRIVE_START_LABEL }).click();
   await pump(page, 1);
   await expect(page.locator(".drive-marker")).toHaveCount(1);
   await expect(page.locator(".maplibregl-ctrl-geolocate")).toHaveCount(0);
-  await expect(page.locator(".drive-button .icon-undo")).toHaveCount(1);
+  await expect(startIcon).toHaveCSS("opacity", "0");
+  await expect(stopIcon).toHaveCSS("opacity", "1");
   await expect(page.locator(".drive-marker img")).toHaveAttribute(
     "src",
     "/icons/navigation-arrow.svg",
@@ -106,7 +140,8 @@ test("stopping the drive hands the position display back", async ({ page }) => {
   await expect(page.locator(".drive-cards")).toHaveCount(0);
   await expect(page.locator(".speed-sign")).toHaveCount(0);
   await expect(page.locator(".maplibregl-ctrl-geolocate")).toHaveCount(1);
-  await expect(page.locator(".drive-button .icon-drive-start")).toHaveCount(1);
+  await expect(startIcon).toHaveCSS("opacity", "1");
+  await expect(stopIcon).toHaveCSS("opacity", "0");
   await expect.poll(() => mapPitch(page), { timeout: 5_000 }).toBeCloseTo(0, 5);
 
   // The stopped session is deaf: the stub's fixes never reach it, so the

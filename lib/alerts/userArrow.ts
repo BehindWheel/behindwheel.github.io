@@ -20,12 +20,22 @@ const ARROW_ARTWORK = "/icons/navigation-arrow.svg";
 export class UserArrow {
   private marker: maplibregl.Marker | null = null;
   private arrow: HTMLElement | null = null;
+  private verticalOffset = 0;
   // The glide: rAF interpolation between the previous fix and the new one,
   // restarted from the interpolated position when a fix lands mid-glide.
   private animation: { start: LatLng; end: LatLng; startedAt: number; frame: number } | null =
     null;
 
   constructor(private readonly map: maplibregl.Map) {}
+
+  // Screen-space offset keeps the driver on the app's two-thirds line without
+  // moving the map camera or changing padding for every other marker.
+  setVerticalOffset(pixels: number): void {
+    this.verticalOffset = pixels;
+    if (this.marker) {
+      this.marker.getElement().style.translate = `0 ${pixels}px`;
+    }
+  }
 
   // Puts the arrow on a fix: created by the first one, then turned to the
   // bearing and glided to the point — snapped instead when the driver stands
@@ -64,6 +74,7 @@ export class UserArrow {
     }
     const element = document.createElement("div");
     element.className = "drive-marker";
+    element.style.translate = `0 ${this.verticalOffset}px`;
     const arrow = document.createElement("span");
     arrow.className = "drive-arrow";
     const artwork = document.createElement("img");

@@ -7,6 +7,8 @@ import { UserArrow } from "./userArrow";
 const { markers } = vi.hoisted(() => ({
   markers: [] as {
     lngLat: [number, number];
+    element: { style: { translate: string } };
+    getElement: () => { style: { translate: string } };
     removed: boolean;
     setLngLat: (p: [number, number]) => unknown;
     addTo: () => unknown;
@@ -17,9 +19,14 @@ const { markers } = vi.hoisted(() => ({
 vi.mock("maplibre-gl", () => ({
   Marker: class {
     lngLat: [number, number] = [0, 0];
+    element: { style: { translate: string } };
     removed = false;
-    constructor() {
+    constructor(options: { element: { style: { translate: string } } }) {
+      this.element = options.element;
       markers.push(this);
+    }
+    getElement() {
+      return this.element;
     }
     setLngLat(lngLat: [number, number]) {
       this.lngLat = lngLat;
@@ -37,7 +44,7 @@ vi.mock("maplibre-gl", () => ({
 const start = { lat: 53.6694, lng: 23.8133 };
 let now: number;
 let frames: (() => void)[];
-let styles: { transform: string }[];
+let styles: { transform: string; translate: string }[];
 let elements: {
   tagName: string;
   src: string;
@@ -54,7 +61,7 @@ describe("UserArrow", () => {
     now = 0;
     vi.stubGlobal("document", {
       createElement: (tagName: string) => {
-        const style = { transform: "" };
+        const style = { transform: "", translate: "" };
         const element = {
           tagName,
           className: "",
@@ -97,6 +104,17 @@ describe("UserArrow", () => {
       alt: "",
       draggable: false,
     });
+  });
+
+  it("offsets the arrow on screen without moving its geographic point", () => {
+    const arrow = new UserArrow({} as never);
+    arrow.setVerticalOffset(100);
+    arrow.update(start, 0, false);
+    expect(markers[0].element.style.translate).toBe("0 100px");
+    expect(markers[0].lngLat).toEqual([start.lng, start.lat]);
+
+    arrow.setVerticalOffset(120);
+    expect(markers[0].element.style.translate).toBe("0 120px");
   });
 
   it("snaps to the fix when the driver stands still", () => {
