@@ -40,6 +40,10 @@ export function createMap(container: HTMLElement): {
   // showCompass: false — the dashboard's navigation control carries zoom only;
   // the north arrow reads as noise on a map that nobody rotates.
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
+  map
+    .getContainer()
+    .querySelector(".maplibregl-ctrl-group")
+    ?.classList.add("drive-zoom-controls");
   const geolocate = new maplibregl.GeolocateControl({
     positionOptions: { enableHighAccuracy: true },
   });

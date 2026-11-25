@@ -9,6 +9,9 @@
      muted 7.60:1, accent-text 5.08:1 on #fdfdfd. */
   --muted: #52525b;
   --accent-text: #2563eb;
+  /* The mobile app's Material primary pair, used by its 56dp drive button. */
+  --drive-button-bg: #232f34;
+  --drive-button-fg: #ffffff;
   --error-text: #dc2626;
   /* The toast card wears the dashboard's uikit surface; ok-text is its
      --ok-fg (#0e700e ≈ 5.6:1 on the card fill). */
@@ -32,6 +35,8 @@
      (7.74:1); the checkbox accent stays #2563eb, a UI component needs 3:1. */
   --muted: #c4c9d4;
   --accent-text: #7cb3f8;
+  --drive-button-bg: #ffffff;
+  --drive-button-fg: #232f34;
   --error-text: #f87171;
   --surface: #2e2e2e;
   --ok-text: #6cc26c;
@@ -263,6 +268,15 @@ div.map-container {
 
 .map-container .maplibregl-ctrl-bottom-right .maplibregl-ctrl + .maplibregl-ctrl {
   margin-top: 10px;
+}
+
+/* Drive mode follows the driver, so the zoom/geo group stays out of the way.
+   A map gesture or zoom press reveals it for five seconds, then it fades away. */
+.map-container.drive-controls-hidden .maplibregl-ctrl-bottom-right {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 150ms ease, visibility 150ms ease;
 }
 
 /* The install banner sits above the map in the page flow — the same themed
@@ -512,15 +526,16 @@ div.map-container {
   accent-color: #2563eb;
 }
 
-/* The data status rides the map itself (MapScreen): the pill carries the
-   loading/freshness faces, the alert card carries the error with its retry.
-   Both wear the panel card skin — same tokens, smaller and rounder. */
+/* The data status follows the theme toggle on the top control row. It can
+   wrap on a narrow phone rather than running under the map controls. */
 .data-pill {
   position: absolute;
-  left: 12px;
-  bottom: 12px;
+  top: 29px;
+  left: 100px;
   z-index: 5;
+  max-width: calc(100% - 112px);
   padding: 5px 12px;
+  transform: translateY(-50%);
   border-radius: 999px;
   background: var(--panel-bg);
   border: 1px solid var(--panel-border);
@@ -1059,6 +1074,14 @@ div.map-container {
   --icon: url("/icons/car.svg");
 }
 
+.icon-drive-start {
+  --icon: url("/icons/drive-start.svg");
+}
+
+.icon-undo {
+  --icon: url("/icons/undo.svg");
+}
+
 .icon-truck {
   --icon: url("/icons/truck.svg");
 }
@@ -1315,17 +1338,26 @@ div.map-container {
 }
 
 /* The drive mode (DriveOverlay, lib/alerts/driveSession.ts): the mobile
-   app's navigation mode in its web minimum — a start/stop button, the alert
-   cards and the over-speed sign. The button rides the filter button's 34px
-   round skin, parked above the data pill; the active face colors the icon
-   with the accent so the mode reads as on. */
+   app's 56dp PrimaryCircleButton, with its Material primary pair, 24dp glyph
+   and 6dp elevation. Arrow starts the drive; undo ends it. */
 .drive-button {
   top: auto;
-  bottom: 48px;
+  left: 16px;
+  bottom: 32px;
+  width: 56px;
+  height: 56px;
+  color: var(--drive-button-fg);
+  background: var(--drive-button-bg);
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.3);
 }
 
-.drive-button-active {
-  color: var(--accent-text);
+.drive-button:hover {
+  background: color-mix(in srgb, var(--drive-button-bg) 90%, var(--drive-button-fg));
+}
+
+.drive-button .svg-icon {
+  width: 24px;
+  height: 24px;
 }
 
 /* The alert cards sit top-center — the app's drive alerts column. Same panel
@@ -1402,8 +1434,8 @@ div.map-container {
    parked above the drive button so the reason reads without a toast. */
 .drive-gps-error {
   position: absolute;
-  left: 12px;
-  bottom: 96px;
+  left: 16px;
+  bottom: 104px;
   z-index: 10;
   max-width: 320px;
   padding: 5px 12px;

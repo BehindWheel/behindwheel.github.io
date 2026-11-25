@@ -148,6 +148,95 @@ export async function ensureMapReady(page: Page): Promise<void> {
   }
 }
 
+// Reads the live MapLibre camera without adding a production test hook. The
+// map lives in MapScreen's ref, so recover it from the container's React fiber
+// the same way the map-ready fallback does.
+export const mapPitch = (page: Page) =>
+  page.evaluate(() => {
+    const container = document.querySelector(".maplibregl-map");
+    if (!container) return null;
+    const fiberKey = Object.keys(container).find((key) =>
+      key.startsWith("__reactFiber"),
+    );
+    if (!fiberKey) return null;
+    for (
+      let fiber = (container as never as Record<string, unknown>)[fiberKey] as {
+        tag?: number;
+        memoizedState?: unknown;
+        return?: unknown;
+      } | null;
+      fiber;
+      fiber = fiber.return as never
+    ) {
+      if (fiber.tag !== 0 && fiber.tag !== 1) continue;
+      for (
+        let hook = fiber.memoizedState as {
+          memoizedState?: unknown;
+          next?: unknown;
+        } | null;
+        hook;
+        hook = hook.next as never
+      ) {
+        const map = hook.memoizedState as { current?: { getPitch?: () => number } } | null;
+        if (map?.current && typeof map.current.getPitch === "function") {
+          return map.current.getPitch();
+        }
+      }
+    }
+    return null;
+  });
+
+export const mapStyleLayerIds = (page: Page) =>
+  page.evaluate(() => {
+    const container = document.querySelector(".maplibregl-map");
+    if (!container) return [];
+    const fiberKey = Object.keys(container).find((key) =>
+      key.startsWith("__reactFiber"),
+    );
+    if (!fiberKey) return [];
+    for (
+      let fiber = (container as never as Record<string, unknown>)[fiberKey] as {
+        tag?: number;
+        memoizedState?: unknown;
+        return?: unknown;
+      } | null;
+      fiber;
+      fiber = fiber.return as never
+    ) {
+      if (fiber.tag !== 0 && fiber.tag !== 1) continue;
+      for (
+        let hook = fiber.memoizedState as {
+          memoizedState?: unknown;
+          next?: unknown;
+        } | null;
+        hook;
+        hook = hook.next as never
+      ) {
+        const map = hook.memoizedState as {
+          current?: { getStyle?: () => { layers: { id: string }[] } };
+        } | null;
+        if (map?.current && typeof map.current.getStyle === "function") {
+          return map.current.getStyle().layers.map((layer) => layer.id);
+        }
+      }
+    }
+    return [];
+  });
+
+export const driverScreenOffset = async (page: Page) => {
+  const [marker, map] = await Promise.all([
+    page.locator(".drive-marker").boundingBox(),
+    page.locator(".maplibregl-map").boundingBox(),
+  ]);
+  if (!marker || !map) {
+    return Number.POSITIVE_INFINITY;
+  }
+  return Math.hypot(
+    marker.x + marker.width / 2 - (map.x + map.width / 2),
+    marker.y + marker.height / 2 - (map.y + (map.height * 2) / 3),
+  );
+};
+
 export const audioLog = (page: Page) =>
   page.evaluate(() => (window as unknown as { __audio: string[] }).__audio);
 

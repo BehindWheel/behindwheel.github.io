@@ -13,6 +13,7 @@ import { createMap, onStyleLoad } from "@/lib/map/createMap";
 import DriveButton from "@/components/drive/DriveButton";
 import DriveOverlay from "@/components/drive/DriveOverlay";
 import { useDriveMode } from "@/components/drive/useDriveMode";
+import { useDriveControls } from "@/components/drive/useDriveControls";
 import { markerSearch, parseMarkerParam } from "@/lib/routing";
 import { getTheme, onThemeChange, setTheme, type Theme } from "@/lib/theme";
 import {
@@ -136,7 +137,14 @@ export default function MapScreen() {
     state: driveState,
     toggle: toggleDrive,
     stop: stopDrive,
-  } = useDriveMode({ mapRef, geolocateRef, dataRef });
+    pauseCamera,
+  } = useDriveMode({ mapRef, dataRef });
+  useDriveControls({
+    mapRef,
+    geolocateRef,
+    active: driveActive,
+    onInteract: pauseCamera,
+  });
   const hits = useMemo(
     () => (data && query.trim() !== "" ? searchObjects(data, query) : []),
     [data, query],
@@ -276,8 +284,9 @@ export default function MapScreen() {
       map.once("load", load);
     }
     return () => {
-      // The drive session holds a marker on this map — it stops first.
-      stopDrive();
+      // The drive session holds a marker on this map — it stops first. The
+      // camera reset is skipped because the map is about to be removed.
+      stopDrive(false);
       tiersRef.current?.remove();
       tiersRef.current = null;
       map.remove();
@@ -415,8 +424,31 @@ export default function MapScreen() {
             aria-hidden="true"
           />
         </button>
-        {/* The drive mode's chrome: the button lives above the data pill, the
-           cards and the over-speed sign ride the map while the mode runs. */}
+        {/* The data status follows the theme toggle on the top control row.
+            It carries loading and freshness (announced politely); the error
+            gets its own alert card with the retry — it must not be missable. */}
+        {status === "error" ? (
+          <div className="map-error" role="alert">
+            <span>Не удалось загрузить данные: {errorMessage}</span>
+            <button type="button" onClick={retry}>
+              Повторить
+            </button>
+          </div>
+        ) : (
+          <p
+            className={`data-pill${stale ? " data-pill-stale" : ""}`}
+            role="status"
+          >
+            {status === "loading" && "Загрузка данных…"}
+            {status === "ready" &&
+              generatedAt &&
+              (stale
+                ? `Данные от ${formatGeneratedAt(generatedAt)} — устарели`
+                : `Данные от ${formatGeneratedAt(generatedAt)}`)}
+          </p>
+        )}
+        {/* The drive mode's chrome: the button lives at bottom-left, the cards
+           and the over-speed sign ride the map while the mode runs. */}
         <DriveButton active={driveActive} onToggle={toggleDrive} />
         {driveActive && driveState && <DriveOverlay state={driveState} />}
         {filtersOpen && (
@@ -525,30 +557,6 @@ export default function MapScreen() {
               </span>
             </label>
           </div>
-        )}
-        {/* The data status rides the map itself: the filters panel is closed
-           by default, so a status hidden inside it said nothing. The pill
-           carries loading and freshness (announced politely); the error gets
-           its own alert card with the retry — it must not be missable. */}
-        {status === "error" ? (
-          <div className="map-error" role="alert">
-            <span>Не удалось загрузить данные: {errorMessage}</span>
-            <button type="button" onClick={retry}>
-              Повторить
-            </button>
-          </div>
-        ) : (
-          <p
-            className={`data-pill${stale ? " data-pill-stale" : ""}`}
-            role="status"
-          >
-            {status === "loading" && "Загрузка данных…"}
-            {status === "ready" &&
-              generatedAt &&
-              (stale
-                ? `Данные от ${formatGeneratedAt(generatedAt)} — устарели`
-                : `Данные от ${formatGeneratedAt(generatedAt)}`)}
-          </p>
         )}
       </div>
       {panelOpen && (
