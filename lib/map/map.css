@@ -191,15 +191,17 @@
   pointer-events: none;
 }
 
-/* The drive mode's user arrow (driveSession.ts): an inline-SVG navigation
-   arrow in currentColor — the accent ink like the app's navigation marker —
-   with a white edge so it holds on every basemap. The inner element carries
-   the bearing rotation; the marker's anchor stays centered on the point. */
-.drive-marker {
-  color: var(--accent-text, #2563eb);
-}
-
+/* The drive mode's user arrow: the mobile app's multi-colour navigation
+   artwork at its original 54×41 proportions. The inner wrapper carries the
+   bearing rotation; the marker's anchor stays centered on the point. */
 .drive-arrow {
   display: block;
   filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.3));
+}
+
+.drive-arrow img {
+  display: block;
+  width: 54px;
+  height: 41px;
+  user-select: none;
 }
