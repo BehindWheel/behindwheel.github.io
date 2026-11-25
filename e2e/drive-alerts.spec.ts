@@ -2,7 +2,16 @@ import { expect, test } from "@playwright/test";
 import { CAMERA_TITLES, DRIVE_START_LABEL, DRIVE_STOP_LABEL, GPS_ERROR_DENIED } from "../lib/alerts/messages";
 import { pickOneSidedCamera, pickSection, pickStationary } from "./support/cdn";
 import { buildFixes } from "./support/track";
-import { audioLog, driverScreenOffset, ensureMapReady, installStubs, mapPitch, pump } from "./support/page";
+import {
+  audioLog,
+  driverGeoOffset,
+  driverScreenOffset,
+  ensureMapReady,
+  installStubs,
+  mapPitch,
+  panMapBy,
+  pump,
+} from "./support/page";
 
 // The drive-mode e2e suite: real Chromium over the production export, a fake
 // GPS feed, an instrumented audio element. The map, the markers, the CDN
@@ -203,10 +212,20 @@ test("the camera and arrow glide to the fix together", async ({ page }) => {
   await expect
     .poll(() => driverScreenOffset(page), { timeout: 10_000 })
     .toBeLessThan(5);
+  await expect
+    .poll(() => driverGeoOffset(page), { timeout: 10_000 })
+    .toBeLessThan(5);
 
   await pump(page, 1);
   await page.waitForTimeout(1_000);
   expect(await driverScreenOffset(page)).toBeLessThan(5);
+  expect(await driverGeoOffset(page)).toBeLessThan(5);
+
+  // A pan hands the camera to the driver for a moment. The arrow travels with
+  // the map, but stays on its own geographic point instead of drifting off it.
+  await panMapBy(page, 220, 120);
+  await page.waitForTimeout(200);
+  expect(await driverGeoOffset(page)).toBeLessThan(5);
 });
 
 test("crawling past a camera stays silent", async ({ page }) => {

@@ -8,8 +8,6 @@ import { GPS_ERROR_INSECURE } from "./messages";
 const { markerInstances, audioLog, easeCalls } = vi.hoisted(() => ({
   markerInstances: [] as {
     lngLat: [number, number];
-    element: { style: { translate?: string } };
-    getElement: () => { style: { translate?: string } };
     setLngLat: (p: [number, number]) => unknown;
     addTo: () => unknown;
     remove: () => void;
@@ -20,14 +18,9 @@ const { markerInstances, audioLog, easeCalls } = vi.hoisted(() => ({
 
 vi.mock("maplibre-gl", () => ({
   Marker: class {
-    element: { style: { translate?: string } };
     lngLat: [number, number] = [0, 0];
-    constructor(options: { element: { style: { translate?: string } } }) {
-      this.element = options.element;
+    constructor() {
       markerInstances.push(this);
-    }
-    getElement() {
-      return this.element;
     }
     setLngLat(lngLat: [number, number]) {
       this.lngLat = lngLat;
@@ -223,12 +216,14 @@ describe("DriveSession", () => {
       camera.position.lat,
       2,
     );
-    expect(followCall).not.toHaveProperty("padding");
+    // The camera frames the fix at two thirds of the map: the arrow stays
+    // anchored to that point instead of being shifted on screen.
+    expect(followCall.padding).toEqual({ top: 200 });
     expect(followCall.zoom).toBeCloseTo(14.3, 1);
 
-    // Stopping returns the browsing map to its flat view.
+    // Stopping returns the browsing map to its flat, unpadded view.
     expect(easeCalls[easeCalls.length - 1].pitch).toBe(0);
-    expect(easeCalls[easeCalls.length - 1]).not.toHaveProperty("padding");
+    expect(easeCalls[easeCalls.length - 1].padding).toEqual({ top: 0 });
 
     // The voice queue: camera phrase, then the limit phrase, then the
     // over-speed one — and the tracker keeps the repeats silent.

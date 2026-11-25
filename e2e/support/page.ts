@@ -87,6 +87,7 @@ const GPS_STUB = `(() => {
       timestamp: Date.now(),
     };
     gps.lastFix = position;
+    window.__driveFix = { lat: fix.lat, lng: fix.lng };
     if (gps.ok) gps.ok(position);
     return index;
   };
@@ -234,6 +235,86 @@ export const driverScreenOffset = async (page: Page) => {
     marker.y + marker.height / 2 - (map.y + (map.height * 2) / 3),
   );
 };
+
+// The arrow must sit on the fix it was fed, not at a fixed screen offset: a
+// camera pan moves both together, so only the projected fix can catch a marker
+// that has been displaced from its own lngLat.
+export const driverGeoOffset = async (page: Page) =>
+  page.evaluate(() => {
+    const marker = document.querySelector(".drive-marker");
+    const fix = (window as unknown as { __driveFix?: { lat: number; lng: number } })
+      .__driveFix;
+    const container = document.querySelector(".maplibregl-map");
+    if (!marker || !fix || !container) return Number.POSITIVE_INFINITY;
+    const fiberKey = Object.keys(container).find((key) => key.startsWith("__reactFiber"));
+    if (!fiberKey) return Number.POSITIVE_INFINITY;
+    for (
+      let fiber = (container as never as Record<string, unknown>)[fiberKey] as {
+        tag?: number;
+        memoizedState?: unknown;
+        return?: unknown;
+      } | null;
+      fiber;
+      fiber = fiber.return as never
+    ) {
+      if (fiber.tag !== 0 && fiber.tag !== 1) continue;
+      for (
+        let hook = fiber.memoizedState as { memoizedState?: unknown; next?: unknown } | null;
+        hook;
+        hook = hook.next as never
+      ) {
+        const map = hook.memoizedState as {
+          current?: {
+            project?: (lngLat: [number, number]) => { x: number; y: number };
+          };
+        } | null;
+        if (!map?.current || typeof map.current.project !== "function") continue;
+        const point = map.current.project([fix.lng, fix.lat]);
+        const bounds = container.getBoundingClientRect();
+        const markerBounds = marker.getBoundingClientRect();
+        return Math.hypot(
+          markerBounds.x + markerBounds.width / 2 - (bounds.x + point.x),
+          markerBounds.y + markerBounds.height / 2 - (bounds.y + point.y),
+        );
+      }
+    }
+    return Number.POSITIVE_INFINITY;
+  });
+
+export const panMapBy = async (page: Page, dx: number, dy: number) =>
+  page.evaluate(
+    ({ dx, dy }) => {
+      const container = document.querySelector(".maplibregl-map");
+      if (!container) return;
+      const fiberKey = Object.keys(container).find((key) => key.startsWith("__reactFiber"));
+      if (!fiberKey) return;
+      for (
+        let fiber = (container as never as Record<string, unknown>)[fiberKey] as {
+          tag?: number;
+          memoizedState?: unknown;
+          return?: unknown;
+        } | null;
+        fiber;
+        fiber = fiber.return as never
+      ) {
+        if (fiber.tag !== 0 && fiber.tag !== 1) continue;
+        for (
+          let hook = fiber.memoizedState as { memoizedState?: unknown; next?: unknown } | null;
+          hook;
+          hook = hook.next as never
+        ) {
+          const map = hook.memoizedState as {
+            current?: { panBy?: (offset: [number, number], opts: { duration: number }) => void };
+          } | null;
+          if (map?.current && typeof map.current.panBy === "function") {
+            map.current.panBy([dx, dy], { duration: 0 });
+            return;
+          }
+        }
+      }
+    },
+    { dx, dy },
+  );
 
 export const audioLog = (page: Page) =>
   page.evaluate(() => (window as unknown as { __audio: string[] }).__audio);
