@@ -31,5 +31,5 @@ export const REPAIRS_LINE_DARK_COLOR = "#e8604f";
 // round cap would bloat every dash into a pill), so the dasharray is the
 // literal geometry: long dashes, a shorter gap. The width is a fixed
 // constant, so the pattern is constant screen-size at every zoom.
-export const REPAIRS_WIDTH = 2.5;
+export const REPAIRS_WIDTH = 2;
 export const REPAIRS_DASHARRAY: [number, number] = [3, 2];
