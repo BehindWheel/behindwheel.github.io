@@ -173,14 +173,10 @@
   background: #e8604f;
 }
 
-/* The traffic sensors wear the sign's own teal — the blue the sign board is
-   drawn in, so the dot and the sign read as the same kind. */
+/* The traffic sensors wear a shade darker than the sign's own grey — the
+   dashboard marker fill is too light for an 8px dot on the pale basemap. */
 .sign-marker[data-kind="traffic"] .marker-dot {
-  background: #2f6f8f;
-}
-
-:root[data-theme="dark"] .sign-marker[data-kind="traffic"] .marker-dot {
-  background: #6fb0c8;
+  background: #8b9196;
 }
 
 /* The region badges of the experiment's drill-down stage went away with the
