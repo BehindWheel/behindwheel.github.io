@@ -19,13 +19,17 @@ import { locationFromFix } from "./fix";
 import { AlertSoundController } from "./sounds";
 import { DynamicZoom } from "./dynamicZoom";
 import { ScreenWakeLock } from "./wakeLock";
-import { UserArrow } from "./userArrow";
+import { UserArrow, NAVIGATION_ANIMATION_MS } from "./userArrow";
 import { GPS_ERROR_DENIED, GPS_ERROR_INSECURE, GPS_ERROR_UNAVAILABLE } from "./messages";
 
 // The app's in-city alert radius default. The app picks 600 in a city and
 // 1000 outside through its city polygons, which the web data doesn't carry —
 // the closer radius is the safe default: fewer false alerts on crossed roads.
 const ALERT_RADIUS = 600;
+
+// The app's navigation camera angle. MapLibre calls this vertical tilt
+// "pitch"; the normal browsing map stays flat.
+const NAVIGATION_CAMERA_PITCH = 55;
 
 export type DriveState = {
   location: DriveLocation | null;
@@ -52,6 +56,7 @@ export class DriveSession {
   private overSpeed: OverSpeedAlert = { kind: "none" };
   private lastOverSpeed: OverSpeedAlert = { kind: "none" };
   private gpsError: string | null = null;
+  private cameraPausedUntil = 0;
 
   constructor(
     map: maplibregl.Map,
@@ -90,7 +95,13 @@ export class DriveSession {
     );
   }
 
-  stop(): void {
+  // A map gesture or zoom-button press hands control to the driver for a
+  // while, exactly like the app's five-second camera-update pause.
+  pauseCamera(durationMs: number): void {
+    this.cameraPausedUntil = Date.now() + durationMs;
+  }
+
+  stop(restoreCamera = true): void {
     if (this.watchId !== null) {
       navigator.geolocation.clearWatch(this.watchId);
       this.watchId = null;
@@ -98,11 +109,22 @@ export class DriveSession {
     this.arrow.remove();
     this.sound.stop();
     this.wakeLock.release();
+    // Leaving drive returns the browsing map to its flat view. The teardown
+    // path skips this because it removes the map immediately afterwards.
+    if (restoreCamera) {
+      this.map.easeTo({
+        pitch: 0,
+        padding: { top: 0 },
+        duration: 600,
+        easing: (t) => t,
+      });
+    }
     this.location = null;
     this.alerts = [];
     this.overSpeed = { kind: "none" };
     this.lastOverSpeed = { kind: "none" };
     this.gpsError = null;
+    this.cameraPausedUntil = 0;
     this.publish();
   }
 
@@ -112,7 +134,9 @@ export class DriveSession {
     this.gpsError = null;
 
     this.arrow.update(location.latLng, location.bearing, location.speed > 0);
-    this.followCamera(location);
+    if (Date.now() >= this.cameraPausedUntil) {
+      this.followCamera(location);
+    }
 
     this.alerts = computeAlerts(this.events, location, ALERT_RADIUS);
     for (const alert of this.alerts) {
@@ -138,9 +162,16 @@ export class DriveSession {
     // Center always glides to the fix; the zoom moves only when the dynamic
     // calculator steps it — a per-fix zoom set would fight the user's pinch.
     const next = Math.abs(zoom - current) >= 0.05 ? zoom : undefined;
+    // The app keeps the driver at two thirds of the map height, leaving the
+    // lower third for its controls. Top padding moves MapLibre's camera center
+    // down by the same amount, so the fix — and the arrow anchored to it —
+    // lands on that line without displacing the marker from its geography.
+    const topPadding = Math.round(this.map.getContainer().clientHeight / 3);
     this.map.easeTo({
       center: [location.latLng.lng, location.latLng.lat],
-      duration: 1100,
+      pitch: NAVIGATION_CAMERA_PITCH,
+      padding: { top: topPadding },
+      duration: NAVIGATION_ANIMATION_MS,
       easing: (t) => t,
       ...(next !== undefined ? { zoom: next } : {}),
     });

@@ -7,6 +7,7 @@ import { UserArrow } from "./userArrow";
 const { markers } = vi.hoisted(() => ({
   markers: [] as {
     lngLat: [number, number];
+    element: { style: { transform: string } };
     removed: boolean;
     setLngLat: (p: [number, number]) => unknown;
     addTo: () => unknown;
@@ -17,8 +18,10 @@ const { markers } = vi.hoisted(() => ({
 vi.mock("maplibre-gl", () => ({
   Marker: class {
     lngLat: [number, number] = [0, 0];
+    element: { style: { transform: string } };
     removed = false;
-    constructor() {
+    constructor(options: { element: { style: { transform: string } } }) {
+      this.element = options.element;
       markers.push(this);
     }
     setLngLat(lngLat: [number, number]) {
@@ -38,18 +41,36 @@ const start = { lat: 53.6694, lng: 23.8133 };
 let now: number;
 let frames: (() => void)[];
 let styles: { transform: string }[];
+let elements: {
+  tagName: string;
+  src: string;
+  alt: string;
+  draggable: boolean;
+}[];
 
 describe("UserArrow", () => {
   beforeEach(() => {
     markers.length = 0;
     frames = [];
     styles = [];
+    elements = [];
     now = 0;
     vi.stubGlobal("document", {
-      createElement: () => {
+      createElement: (tagName: string) => {
         const style = { transform: "" };
+        const element = {
+          tagName,
+          className: "",
+          style,
+          innerHTML: "",
+          src: "",
+          alt: "",
+          draggable: true,
+          appendChild: () => {},
+        };
         styles.push(style);
-        return { className: "", style, innerHTML: "", appendChild: () => {} };
+        elements.push(element);
+        return element;
       },
     });
     vi.stubGlobal("performance", { now: () => now });
@@ -70,8 +91,18 @@ describe("UserArrow", () => {
     arrow.update(start, 297.4, false);
     expect(markers).toHaveLength(1);
     expect(markers[0].lngLat).toEqual([start.lng, start.lat]);
-    // styles[1] is the inner arrow span (the marker element was created first).
+    // The marker root is left to MapLibre: no screen-space offset may pull the
+    // arrow away from the geographic point it is anchored to.
+    expect(styles[0]).not.toHaveProperty("translate");
+    // styles[1] is the inner arrow wrapper (the marker element was created
+    // first), and the wrapper carries the app's original SVG artwork.
     expect(styles[1].transform).toBe("rotate(297deg)");
+    expect(elements[2]).toMatchObject({
+      tagName: "img",
+      src: "/icons/navigation-arrow.svg",
+      alt: "",
+      draggable: false,
+    });
   });
 
   it("snaps to the fix when the driver stands still", () => {

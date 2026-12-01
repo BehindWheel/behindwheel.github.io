@@ -2,12 +2,66 @@ import { expect, test } from "@playwright/test";
 import { CAMERA_TITLES, DRIVE_START_LABEL, DRIVE_STOP_LABEL, GPS_ERROR_DENIED } from "../lib/alerts/messages";
 import { pickOneSidedCamera, pickSection, pickStationary } from "./support/cdn";
 import { buildFixes } from "./support/track";
-import { audioLog, ensureMapReady, installStubs, pump } from "./support/page";
+import {
+  audioLog,
+  driverGeoOffset,
+  driverScreenOffset,
+  ensureMapReady,
+  installStubs,
+  mapPitch,
+  panMapBy,
+  pump,
+} from "./support/page";
 
 // The drive-mode e2e suite: real Chromium over the production export, a fake
 // GPS feed, an instrumented audio element. The map, the markers, the CDN
 // data and the voice files are the real page; only the geolocation feed and
 // (when playback is unavailable) the phrase completion are stubbed.
+
+test("narrow screen keeps the drive button low and the status inside filters", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto("/");
+  await ensureMapReady(page);
+
+  const drive = await page.locator(".drive-button").boundingBox();
+  const filterButton = page.getByRole("button", { name: "Показать фильтры" });
+  const filter = await filterButton.boundingBox();
+  const panel = page.locator(".panel");
+  const backdrop = page.locator(".panel-backdrop");
+  expect(drive).not.toBeNull();
+  expect(filter).not.toBeNull();
+  await expect(filterButton.locator(".icon-more")).toHaveCount(1);
+  expect(320 - (filter!.x + filter!.width)).toBeCloseTo(12, 0);
+  await expect(page.locator(".theme-button")).toHaveCount(0);
+  expect(640 - (drive!.y + drive!.height)).toBeCloseTo(16, 0);
+  await expect(panel).toBeHidden();
+  await expect(backdrop).toBeHidden();
+
+  await page.getByRole("button", { name: "Показать фильтры" }).click();
+  await expect(panel).toHaveClass(/panel-open/);
+  await expect(panel).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 0)");
+  await expect(backdrop).toBeVisible();
+  await expect(page.locator(".panel .data-pill")).toContainText("Данные от");
+  await expect(page.locator(".panel .data-pill")).toBeVisible();
+  await expect(page.locator(".panel .data-pill")).toHaveCSS("text-align", "left");
+  const themeToggle = page.locator(".panel-theme-row");
+  await expect(themeToggle).toHaveText("Тёмная тема");
+  await themeToggle.click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(themeToggle).toHaveText("Светлая тема");
+  const panelBox = await panel.boundingBox();
+  expect(panelBox).not.toBeNull();
+  expect(panelBox!.x).toBe(0);
+  expect(panelBox!.width).toBe(320);
+  expect(panelBox!.y + panelBox!.height).toBeCloseTo(640, 0);
+
+  await page
+    .getByRole("button", { name: "Закрыть панель фильтров" })
+    .click({ position: { x: 5, y: 5 } });
+  await expect(panel).not.toHaveClass(/panel-open/);
+  await expect(panel).toBeHidden();
+  await expect(backdrop).toBeHidden();
+});
 
 test("approaching a camera plays the voice warning chain", async ({ page }) => {
   // The paced demo runs ~30 s of real phrase playback; the default 30 s
@@ -66,10 +120,26 @@ test("stopping the drive hands the position display back", async ({ page }) => {
   await page.goto("/");
   await ensureMapReady(page);
 
+  const driveButton = page.locator(".drive-button");
+  const startIcon = driveButton.locator(".icon-drive-start");
+  const stopIcon = driveButton.locator(".icon-undo");
+  await expect(driveButton).toHaveCSS("width", "48px");
+  await expect(driveButton).toHaveCSS("height", "48px");
+  await expect(driveButton).toHaveCSS("background-color", "rgb(35, 47, 52)");
+  await expect(startIcon).toHaveCSS("opacity", "1");
+  await expect(stopIcon).toHaveCSS("opacity", "0");
+  await expect(startIcon).toHaveCSS("transition-property", "opacity, transform");
   await page.getByRole("button", { name: DRIVE_START_LABEL }).click();
   await pump(page, 1);
   await expect(page.locator(".drive-marker")).toHaveCount(1);
   await expect(page.locator(".maplibregl-ctrl-geolocate")).toHaveCount(0);
+  await expect(startIcon).toHaveCSS("opacity", "0");
+  await expect(stopIcon).toHaveCSS("opacity", "1");
+  await expect(page.locator(".drive-marker img")).toHaveAttribute(
+    "src",
+    "/icons/navigation-arrow.svg",
+  );
+  await expect.poll(() => mapPitch(page), { timeout: 5_000 }).toBeCloseTo(55, 5);
 
   await page.getByRole("button", { name: DRIVE_STOP_LABEL }).click();
 
@@ -79,12 +149,83 @@ test("stopping the drive hands the position display back", async ({ page }) => {
   await expect(page.locator(".drive-cards")).toHaveCount(0);
   await expect(page.locator(".speed-sign")).toHaveCount(0);
   await expect(page.locator(".maplibregl-ctrl-geolocate")).toHaveCount(1);
+  await expect(startIcon).toHaveCSS("opacity", "1");
+  await expect(stopIcon).toHaveCSS("opacity", "0");
+  await expect.poll(() => mapPitch(page), { timeout: 5_000 }).toBeCloseTo(0, 5);
 
   // The stopped session is deaf: the stub's fixes never reach it, so the
   // voice stays quiet and no marker comes back.
   await pump(page, 5);
   await expect(page.locator(".drive-marker")).toHaveCount(0);
   expect(await audioLog(page)).toEqual([]);
+});
+
+test("drive map controls follow the app's five-second reveal", async ({ page }) => {
+  test.setTimeout(25_000);
+  const cam = await pickStationary();
+  await installStubs(page, buildFixes(cam.point, (cam.angle + 180) % 360));
+  await page.goto("/");
+  await ensureMapReady(page);
+
+  const navigation = page.locator(".drive-zoom-controls");
+  const geolocate = page.locator(".maplibregl-ctrl-geolocate");
+  await expect(navigation).toHaveCSS("visibility", "visible");
+  await expect(geolocate).toHaveCount(1);
+
+  await page.getByRole("button", { name: DRIVE_START_LABEL }).click();
+  await expect(navigation).toHaveCSS("visibility", "hidden");
+  await expect(geolocate).toHaveCount(0);
+
+  // A map gesture reveals the group and pauses the follow camera. Dispatch it
+  // on the canvas so a marker under the centre point cannot open its panel.
+  await page.locator(".maplibregl-canvas").dispatchEvent("mousedown", {
+    button: 0,
+    clientX: 640,
+    clientY: 360,
+  });
+  await expect(navigation).toHaveCSS("visibility", "visible");
+  await expect(geolocate).toHaveCount(1);
+
+  // Zoom is part of the same gesture group: pressing it restarts the window.
+  await page.waitForTimeout(2_000);
+  await page.getByRole("button", { name: "Zoom in" }).click();
+  await page.waitForTimeout(4_000);
+  await expect(navigation).toHaveCSS("visibility", "visible");
+  await expect(geolocate).toHaveCount(1);
+
+  await page.waitForTimeout(1_300);
+  await expect(navigation).toHaveCSS("visibility", "hidden");
+  await expect(geolocate).toHaveCount(0);
+});
+
+test("the camera and arrow glide to the fix together", async ({ page }) => {
+  const cam = await pickStationary();
+  const fixes = buildFixes(cam.point, (cam.angle + 180) % 360);
+  // Two fixes 150 m apart: far enough to expose a camera/arrow timing gap,
+  // still below the 300 m cold-fix snap threshold.
+  await installStubs(page, [fixes[0], fixes[5]]);
+  await page.goto("/");
+  await ensureMapReady(page);
+
+  await page.getByRole("button", { name: DRIVE_START_LABEL }).click();
+  await pump(page, 1);
+  await expect
+    .poll(() => driverScreenOffset(page), { timeout: 10_000 })
+    .toBeLessThan(5);
+  await expect
+    .poll(() => driverGeoOffset(page), { timeout: 10_000 })
+    .toBeLessThan(5);
+
+  await pump(page, 1);
+  await page.waitForTimeout(1_000);
+  expect(await driverScreenOffset(page)).toBeLessThan(5);
+  expect(await driverGeoOffset(page)).toBeLessThan(5);
+
+  // A pan hands the camera to the driver for a moment. The arrow travels with
+  // the map, but stays on its own geographic point instead of drifting off it.
+  await panMapBy(page, 220, 120);
+  await page.waitForTimeout(200);
+  expect(await driverGeoOffset(page)).toBeLessThan(5);
 });
 
 test("crawling past a camera stays silent", async ({ page }) => {
@@ -213,7 +354,7 @@ test("a GPS failure names itself in the pill", async ({ page }) => {
 // the driving scenarios that need a speed.
 const REAL_FIX = { latitude: 53.647197, longitude: 23.810971, accuracy: 10 };
 
-test("a granted browser permission puts the arrow on the real fix", async ({ page }) => {
+test("a granted browser permission puts the arrow at the app's two-thirds line", async ({ page }) => {
   await page.context().grantPermissions(["geolocation"]);
   await page.context().setGeolocation(REAL_FIX);
   await page.goto("/");
@@ -222,26 +363,12 @@ test("a granted browser permission puts the arrow on the real fix", async ({ pag
   await page.getByRole("button", { name: DRIVE_START_LABEL }).click();
 
   // The first real fix: the arrow appears, no error pill, and the follow
-  // camera centres the map on it.
+  // camera places it on the app's two-thirds line, leaving the lower third
+  // for the drive controls.
   await expect(page.locator(".drive-marker")).toHaveCount(1);
   await expect(page.locator(".drive-gps-error")).toHaveCount(0);
   await expect
-    .poll(
-      async () => {
-        const [marker, map] = await Promise.all([
-          page.locator(".drive-marker").boundingBox(),
-          page.locator(".maplibregl-map").boundingBox(),
-        ]);
-        if (!marker || !map) {
-          return Number.POSITIVE_INFINITY;
-        }
-        return Math.hypot(
-          marker.x + marker.width / 2 - (map.x + map.width / 2),
-          marker.y + marker.height / 2 - (map.y + map.height / 2),
-        );
-      },
-      { timeout: 10_000 },
-    )
+    .poll(() => driverScreenOffset(page), { timeout: 10_000 })
     .toBeLessThan(5);
 
   // Stopping hands the display back, same as with the stub.

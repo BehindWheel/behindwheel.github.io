@@ -18,7 +18,6 @@ const { markerInstances, audioLog, easeCalls } = vi.hoisted(() => ({
 
 vi.mock("maplibre-gl", () => ({
   Marker: class {
-    element = document.createElement("div");
     lngLat: [number, number] = [0, 0];
     constructor() {
       markerInstances.push(this);
@@ -61,6 +60,7 @@ class FakeAudio {
 
 const fakeMap = {
   getZoom: () => 14,
+  getContainer: () => ({ clientHeight: 600 }),
   easeTo: (opts: Record<string, unknown>) => {
     easeCalls.push(opts);
   },
@@ -204,9 +204,26 @@ describe("DriveSession", () => {
     expect(markerInstances[0].lngLat[0]).toBeCloseTo(camera.position.lng, 2);
     expect(markerInstances[0].lngLat[1]).toBeCloseTo(camera.position.lat, 2);
 
-    // The camera follows toward the driver.
-    expect(easeCalls.length).toBeGreaterThan(0);
-    expect(easeCalls[easeCalls.length - 1].zoom).toBeCloseTo(14.3, 1);
+    // The camera follows toward the driver with the app's navigation tilt.
+    expect(easeCalls.length).toBeGreaterThan(1);
+    const followCall = easeCalls[easeCalls.length - 2];
+    expect(followCall.pitch).toBe(55);
+    expect((followCall.center as [number, number])[0]).toBeCloseTo(
+      camera.position.lng,
+      2,
+    );
+    expect((followCall.center as [number, number])[1]).toBeCloseTo(
+      camera.position.lat,
+      2,
+    );
+    // The camera frames the fix at two thirds of the map: the arrow stays
+    // anchored to that point instead of being shifted on screen.
+    expect(followCall.padding).toEqual({ top: 200 });
+    expect(followCall.zoom).toBeCloseTo(14.3, 1);
+
+    // Stopping returns the browsing map to its flat, unpadded view.
+    expect(easeCalls[easeCalls.length - 1].pitch).toBe(0);
+    expect(easeCalls[easeCalls.length - 1].padding).toEqual({ top: 0 });
 
     // The voice queue: camera phrase, then the limit phrase, then the
     // over-speed one — and the tracker keeps the repeats silent.
@@ -247,6 +264,33 @@ describe("DriveSession", () => {
 
     session.stop();
     await new Promise((r) => setTimeout(r, 10));
+  });
+
+  it("pauses camera follow while the driver controls the map", () => {
+    const session = new DriveSession(
+      fakeMap as never,
+      { stationary: [], mediumSpeed: [], repairs: [] } as never,
+      () => {},
+    );
+    session.start();
+    session.pauseCamera(60_000);
+    watchCb!({
+      coords: {
+        latitude: 53.647197,
+        longitude: 23.810971,
+        heading: 0,
+        speed: 0,
+        accuracy: 5,
+        altitude: null,
+        altitudeAccuracy: null,
+      },
+      timestamp: Date.now(),
+    } as GeolocationPosition);
+
+    // The arrow and alerts still track the fix; only the camera yields.
+    expect(markerInstances).toHaveLength(1);
+    expect(easeCalls).toHaveLength(0);
+    session.stop(false);
   });
 
   it("explains an insecure origin and starts no GPS watch", () => {

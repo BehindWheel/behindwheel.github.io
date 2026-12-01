@@ -37,13 +37,19 @@ export function createMap(container: HTMLElement): {
     bounds: BELARUS_BOUNDS,
     attributionControl: false,
   });
-  // showCompass: false — the dashboard's navigation control carries zoom only;
-  // the north arrow reads as noise on a map that nobody rotates.
-  map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
+  // MapLibre inserts each new control at the top of its corner container.
+  // Add geolocate first so the zoom group ends up above it.
   const geolocate = new maplibregl.GeolocateControl({
     positionOptions: { enableHighAccuracy: true },
   });
   map.addControl(geolocate, "bottom-right");
+  // showCompass: false — the dashboard's navigation control carries zoom only;
+  // the north arrow reads as noise on a map that nobody rotates.
+  map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
+  map
+    .getContainer()
+    .querySelector(".maplibregl-ctrl-group")
+    ?.classList.add("drive-zoom-controls");
   onThemeChange(() => {
     const next = styleFor(getTheme());
     if (next !== appliedStyle) {

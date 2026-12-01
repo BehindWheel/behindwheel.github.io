@@ -32,6 +32,7 @@ type SignEntry = {
   kind: SelectionKind;
   id: string;
   region: string;
+  marker: maplibregl.Marker;
   element: HTMLElement;
   lngLat: [number, number];
   visible: boolean;
@@ -56,6 +57,7 @@ function collectSigns(groups: MarkerGroups): SignEntry[] {
         kind,
         id: element.dataset.id ?? "",
         region,
+        marker,
         element,
         lngLat: marker.getLngLat().toArray() as [number, number],
         visible: true,
@@ -115,6 +117,18 @@ export class MarkerTiers {
   private setSignVisible(entry: SignEntry, visible: boolean): void {
     if (entry.visible !== visible) {
       entry.visible = visible;
+      // MapLibre v6 owns an inline opacity on every marker. CSS alone cannot
+      // hide it, and a dot's own visibility would otherwise escape the hidden
+      // parent. Set both normal and terrain-covered opacity through the API.
+      entry.marker.setOpacity(visible ? 1 : 0, visible ? 0.2 : 0);
+      // setOpacity() skips markers outside the current viewport. Keep the
+      // inline value correct even there, and let MapLibre own it again when
+      // the marker returns to view.
+      if (visible) {
+        entry.element.style.removeProperty("opacity");
+      } else {
+        entry.element.style.opacity = "0";
+      }
       entry.element.classList.toggle("is-hidden", !visible);
     }
   }

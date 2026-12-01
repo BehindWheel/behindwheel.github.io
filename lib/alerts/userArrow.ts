@@ -6,17 +6,16 @@ import * as maplibregl from "maplibre-gl";
 import { distanceBetween, type LatLng } from "./geo";
 
 // The app's NavigationMarker animation: positions glide over 1400 ms, a jump
-// past 300 m (a cold GPS fix, tunnel exit) snaps instead of flying.
-const ANIMATION_MS = 1400;
+// past 300 m (a cold GPS fix, tunnel exit) snaps instead of flying. The camera
+// shares this duration so the map never arrives before the arrow.
+export const NAVIGATION_ANIMATION_MS = 1400;
 const SNAP_DISTANCE = 300;
 
-// The navigation arrow: a one-off stateful glyph, inline SVG in currentColor
-// (the icons rule) — the inner element carries the bearing rotation so the
-// anchor stays on the point.
-const ARROW_SVG =
-  '<svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true">' +
-  '<path d="M12 2 L19 21 L12 17 L5 21 Z" fill="currentColor" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/>' +
-  "</svg>";
+// The app's navigation marker is multi-colour artwork, not a theme icon, so
+// it ships as its own SVG and keeps the original grey shadow, white edge and
+// dark arrow. The inner wrapper carries the bearing rotation so the anchor
+// stays on the point.
+const ARROW_ARTWORK = "/icons/navigation-arrow.svg";
 
 export class UserArrow {
   private marker: maplibregl.Marker | null = null;
@@ -67,7 +66,11 @@ export class UserArrow {
     element.className = "drive-marker";
     const arrow = document.createElement("span");
     arrow.className = "drive-arrow";
-    arrow.innerHTML = ARROW_SVG;
+    const artwork = document.createElement("img");
+    artwork.src = ARROW_ARTWORK;
+    artwork.alt = "";
+    artwork.draggable = false;
+    arrow.appendChild(artwork);
     element.appendChild(arrow);
     this.arrow = arrow;
     this.marker = new maplibregl.Marker({ element, anchor: "center" })
@@ -77,7 +80,7 @@ export class UserArrow {
 
   private progress(): number {
     return this.animation
-      ? Math.min((performance.now() - this.animation.startedAt) / ANIMATION_MS, 1)
+      ? Math.min((performance.now() - this.animation.startedAt) / NAVIGATION_ANIMATION_MS, 1)
       : 1;
   }
 

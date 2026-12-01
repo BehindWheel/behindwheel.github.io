@@ -87,6 +87,7 @@ const GPS_STUB = `(() => {
       timestamp: Date.now(),
     };
     gps.lastFix = position;
+    window.__driveFix = { lat: fix.lat, lng: fix.lng };
     if (gps.ok) gps.ok(position);
     return index;
   };
@@ -106,9 +107,7 @@ export async function installStubs(page: Page, fixes: GpsFix[]): Promise<void> {
 // run. On a healthy network the fallback never triggers.
 export async function ensureMapReady(page: Page): Promise<void> {
   const ready = () =>
-    page.evaluate(() =>
-      document.querySelector(".data-pill")?.textContent?.includes("Данные от"),
-    );
+    page.evaluate(() => document.querySelector(".sign-marker") !== null);
   const deadline = Date.now() + 15_000;
   while (Date.now() < deadline && !(await ready())) {
     await page.waitForTimeout(500);
@@ -141,12 +140,181 @@ export async function ensureMapReady(page: Page): Promise<void> {
       }
     });
     await page.waitForFunction(
-      () =>
-        document.querySelector(".data-pill")?.textContent?.includes("Данные от"),
+      () => document.querySelector(".sign-marker") !== null,
+      null,
       { timeout: 20_000 },
     );
   }
 }
+
+// Reads the live MapLibre camera without adding a production test hook. The
+// map lives in MapScreen's ref, so recover it from the container's React fiber
+// the same way the map-ready fallback does.
+export const mapPitch = (page: Page) =>
+  page.evaluate(() => {
+    const container = document.querySelector(".maplibregl-map");
+    if (!container) return null;
+    const fiberKey = Object.keys(container).find((key) =>
+      key.startsWith("__reactFiber"),
+    );
+    if (!fiberKey) return null;
+    for (
+      let fiber = (container as never as Record<string, unknown>)[fiberKey] as {
+        tag?: number;
+        memoizedState?: unknown;
+        return?: unknown;
+      } | null;
+      fiber;
+      fiber = fiber.return as never
+    ) {
+      if (fiber.tag !== 0 && fiber.tag !== 1) continue;
+      for (
+        let hook = fiber.memoizedState as {
+          memoizedState?: unknown;
+          next?: unknown;
+        } | null;
+        hook;
+        hook = hook.next as never
+      ) {
+        const map = hook.memoizedState as { current?: { getPitch?: () => number } } | null;
+        if (map?.current && typeof map.current.getPitch === "function") {
+          return map.current.getPitch();
+        }
+      }
+    }
+    return null;
+  });
+
+export const mapStyleLayerIds = (page: Page) =>
+  page.evaluate(() => {
+    const container = document.querySelector(".maplibregl-map");
+    if (!container) return [];
+    const fiberKey = Object.keys(container).find((key) =>
+      key.startsWith("__reactFiber"),
+    );
+    if (!fiberKey) return [];
+    for (
+      let fiber = (container as never as Record<string, unknown>)[fiberKey] as {
+        tag?: number;
+        memoizedState?: unknown;
+        return?: unknown;
+      } | null;
+      fiber;
+      fiber = fiber.return as never
+    ) {
+      if (fiber.tag !== 0 && fiber.tag !== 1) continue;
+      for (
+        let hook = fiber.memoizedState as {
+          memoizedState?: unknown;
+          next?: unknown;
+        } | null;
+        hook;
+        hook = hook.next as never
+      ) {
+        const map = hook.memoizedState as {
+          current?: { getStyle?: () => { layers: { id: string }[] } };
+        } | null;
+        if (map?.current && typeof map.current.getStyle === "function") {
+          return map.current.getStyle().layers.map((layer) => layer.id);
+        }
+      }
+    }
+    return [];
+  });
+
+export const driverScreenOffset = async (page: Page) => {
+  const [marker, map] = await Promise.all([
+    page.locator(".drive-marker").boundingBox(),
+    page.locator(".maplibregl-map").boundingBox(),
+  ]);
+  if (!marker || !map) {
+    return Number.POSITIVE_INFINITY;
+  }
+  return Math.hypot(
+    marker.x + marker.width / 2 - (map.x + map.width / 2),
+    marker.y + marker.height / 2 - (map.y + (map.height * 2) / 3),
+  );
+};
+
+// The arrow must sit on the fix it was fed, not at a fixed screen offset: a
+// camera pan moves both together, so only the projected fix can catch a marker
+// that has been displaced from its own lngLat.
+export const driverGeoOffset = async (page: Page) =>
+  page.evaluate(() => {
+    const marker = document.querySelector(".drive-marker");
+    const fix = (window as unknown as { __driveFix?: { lat: number; lng: number } })
+      .__driveFix;
+    const container = document.querySelector(".maplibregl-map");
+    if (!marker || !fix || !container) return Number.POSITIVE_INFINITY;
+    const fiberKey = Object.keys(container).find((key) => key.startsWith("__reactFiber"));
+    if (!fiberKey) return Number.POSITIVE_INFINITY;
+    for (
+      let fiber = (container as never as Record<string, unknown>)[fiberKey] as {
+        tag?: number;
+        memoizedState?: unknown;
+        return?: unknown;
+      } | null;
+      fiber;
+      fiber = fiber.return as never
+    ) {
+      if (fiber.tag !== 0 && fiber.tag !== 1) continue;
+      for (
+        let hook = fiber.memoizedState as { memoizedState?: unknown; next?: unknown } | null;
+        hook;
+        hook = hook.next as never
+      ) {
+        const map = hook.memoizedState as {
+          current?: {
+            project?: (lngLat: [number, number]) => { x: number; y: number };
+          };
+        } | null;
+        if (!map?.current || typeof map.current.project !== "function") continue;
+        const point = map.current.project([fix.lng, fix.lat]);
+        const bounds = container.getBoundingClientRect();
+        const markerBounds = marker.getBoundingClientRect();
+        return Math.hypot(
+          markerBounds.x + markerBounds.width / 2 - (bounds.x + point.x),
+          markerBounds.y + markerBounds.height / 2 - (bounds.y + point.y),
+        );
+      }
+    }
+    return Number.POSITIVE_INFINITY;
+  });
+
+export const panMapBy = async (page: Page, dx: number, dy: number) =>
+  page.evaluate(
+    ({ dx, dy }) => {
+      const container = document.querySelector(".maplibregl-map");
+      if (!container) return;
+      const fiberKey = Object.keys(container).find((key) => key.startsWith("__reactFiber"));
+      if (!fiberKey) return;
+      for (
+        let fiber = (container as never as Record<string, unknown>)[fiberKey] as {
+          tag?: number;
+          memoizedState?: unknown;
+          return?: unknown;
+        } | null;
+        fiber;
+        fiber = fiber.return as never
+      ) {
+        if (fiber.tag !== 0 && fiber.tag !== 1) continue;
+        for (
+          let hook = fiber.memoizedState as { memoizedState?: unknown; next?: unknown } | null;
+          hook;
+          hook = hook.next as never
+        ) {
+          const map = hook.memoizedState as {
+            current?: { panBy?: (offset: [number, number], opts: { duration: number }) => void };
+          } | null;
+          if (map?.current && typeof map.current.panBy === "function") {
+            map.current.panBy([dx, dy], { duration: 0 });
+            return;
+          }
+        }
+      }
+    },
+    { dx, dy },
+  );
 
 export const audioLog = (page: Page) =>
   page.evaluate(() => (window as unknown as { __audio: string[] }).__audio);
