@@ -152,14 +152,20 @@ function detailRows(detail: Detail) {
     const sensor = detail.sensor;
     return (
       <>
+        {/* The CDN pairs the two-way flag with the phrase: a bidirectional
+            sensor carries no direction phrase (it faces both ways), a
+            one-way one always does. The section is one «Направление» row
+            either way — the same label the camera panels use — instead of
+            stacking "В одну сторону" above the direction it repeats. */}
         <Row
-          icon="bidirectional"
-          label="Движение"
-          value={sensor.bidirectional ? "В обе стороны" : "В одну сторону"}
+          icon={sensor.bidirectional ? "bidirectional" : "route"}
+          label="Направление"
+          value={
+            sensor.bidirectional
+              ? "В обе стороны"
+              : (sensor.direction ?? "В одну сторону")
+          }
         />
-        {sensor.direction !== null && (
-          <Row icon="route" label="Направление" value={sensor.direction} />
-        )}
         <Row icon="map-pin" label="Область" value={regionName(sensor.region)} />
         <Row icon="check-circle" label="Проверен" value={sensor.verified ? "Да" : "Нет"} />
         <Row icon="clock" label="Обновлено" value={formatDate(sensor.updateTime)} />
@@ -253,38 +259,6 @@ export default function DetailPanel({
         ? detail.sensor.name
         : detail.camera.name
     : "Не найдено";
-
-  // Long road names don't fit the one-line header — instead of a dead
-  // ellipsis the title rides back and forth over its overflow. The shift
-  // and the pace scale with the clipped amount; hover pauses it to read;
-  // reduced motion keeps the ellipsis. The measured overflow lands in CSS
-  // variables the keyframes consume.
-  const titleRef = useRef<HTMLHeadingElement | null>(null);
-  const [titleRides, setTitleRides] = useState(false);
-  useEffect(() => {
-    const el = titleRef.current;
-    if (!el || !detail) {
-      setTitleRides(false);
-      return;
-    }
-    const measure = () => {
-      const overflow = el.scrollWidth - el.clientWidth;
-      if (overflow > 8) {
-        el.style.setProperty("--title-shift", `-${overflow}px`);
-        el.style.setProperty(
-          "--title-ride-duration",
-          `${(4 + overflow / 20).toFixed(1)}s`,
-        );
-        setTitleRides(true);
-      } else {
-        setTitleRides(false);
-      }
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [detail, title]);
 
   // Share: the selected marker already rides the URL as ?marker=<id>, but
   // nothing on the panel said so. navigator.share opens the OS sheet on
@@ -404,18 +378,14 @@ export default function DetailPanel({
               </>
             )}
             {/* On the not-found face the empty state below says it all — the
-               title stays only for the screen-reader dialog label. The row
-               keeps the title to one line: a dead ellipsis when it fits, the
-               ride animation when it doesn't (see the effect above). */}
+               title stays only for the screen-reader dialog label. On a
+               found one the title wraps onto as many lines as the name
+               needs, so the whole road name reads without a tap. */}
             <h2
-              ref={titleRef}
-              className={`detail-title${detail ? "" : " sr-only"}${
-                titleRides ? " detail-title-ride" : ""
-              }`}
+              className={`detail-title${detail ? "" : " sr-only"}`}
               id="detail-title"
-              title={detail ? title : undefined}
             >
-              <span className="detail-title-text">{title}</span>
+              {title}
             </h2>
           </div>
           {/* The not-found face has its own Понятно action — a second close
@@ -461,7 +431,22 @@ export default function DetailPanel({
                 onClick={requestClose}
                 aria-label="Закрыть"
               >
-                ✕
+                {/* The cross is drawn, not the ✕ text glyph: the text glyph
+                    sat thin and high next to the stroked share icon — the
+                    same 24-grid, 1.8 stroke and round caps keep the pair
+                    optically matched. */}
+                <svg
+                  viewBox="0 0 24 24"
+                  width="18"
+                  height="18"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  aria-hidden="true"
+                >
+                  <path d="M6 6l12 12M18 6L6 18" />
+                </svg>
               </button>
             </div>
           )}
