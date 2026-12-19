@@ -393,6 +393,21 @@ export default function MapScreen() {
     () => (data && selected ? findDetail(data, selected) : null),
     [data, selected],
   );
+  // The layer counts follow the region filter, same as the markers and the
+  // overlay lines — the panel tells how many objects the chosen oblast holds.
+  const counts = useMemo(() => {
+    if (!data) {
+      return null;
+    }
+    const inRegion = <T extends { region: string }>(items: T[]): T[] =>
+      region === null ? items : items.filter((item) => item.region === region);
+    return {
+      stationary: inRegion(data.stationary).length,
+      mediumSpeed: inRegion(data.mediumSpeed).length,
+      repairs: inRegion(data.repairs).length,
+      traffic: inRegion(data.traffic).length,
+    };
+  }, [data, region]);
 
   return (
     <div className="screen">
@@ -473,7 +488,7 @@ export default function MapScreen() {
                 Стационарные камеры
                 {/* The live object count — the same number the map badges
                    break down by kind; hidden until the data lands. */}
-                {data && <span className="panel-row-count">{data.stationary.length}</span>}
+                {counts && <span className="panel-row-count">{counts.stationary}</span>}
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img className="panel-row-icon" src="/icons/camera.svg" alt="" />
               </label>
@@ -486,7 +501,7 @@ export default function MapScreen() {
                   }
                 />
                 Средняя скорость
-                {data && <span className="panel-row-count">{data.mediumSpeed.length}</span>}
+                {counts && <span className="panel-row-count">{counts.mediumSpeed}</span>}
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img className="panel-row-icon" src="/icons/medium-speed.svg" alt="" />
               </label>
@@ -499,7 +514,7 @@ export default function MapScreen() {
                   }
                 />
                 Ремонты дорог
-                {data && <span className="panel-row-count">{data.repairs.length}</span>}
+                {counts && <span className="panel-row-count">{counts.repairs}</span>}
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img className="panel-row-icon" src="/icons/road-repairs-point.svg" alt="" />
               </label>
@@ -512,7 +527,7 @@ export default function MapScreen() {
                   }
                 />
                 Мониторинг трафика
-                {data && <span className="panel-row-count">{data.traffic.length}</span>}
+                {counts && <span className="panel-row-count">{counts.traffic}</span>}
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img className="panel-row-icon" src="/icons/traffic.svg" alt="" />
               </label>
