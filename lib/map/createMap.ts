@@ -1,5 +1,6 @@
 import * as maplibregl from "maplibre-gl";
 import { getTheme, onThemeChange, type Theme } from "../theme";
+import { HOUSE_NUMBER_LAYER_ID, houseNumberLayer } from "./houseNumbers";
 import { BELARUS_BOUNDS, DARK_MAP_STYLE, LIGHT_MAP_STYLE } from "./style";
 
 // The basemap follows the theme store (an explicit choice or the device
@@ -37,6 +38,13 @@ export function createMap(container: HTMLElement): {
     bounds: BELARUS_BOUNDS,
     attributionControl: false,
   });
+  // setStyle() wipes sources/layers, so the house-number layer is added on top of whichever
+  // vector basemap wins (the OFM tiles carry `housenumber`, neither upstream style draws it)
+  const addHouseNumbers = (): void => {
+    if (!map.getSource("openmaptiles") || map.getLayer(HOUSE_NUMBER_LAYER_ID)) return;
+    map.addLayer(houseNumberLayer(getTheme()));
+  };
+  map.on("style.load", addHouseNumbers);
   // showCompass: false — the dashboard's navigation control carries zoom only;
   // the north arrow reads as noise on a map that nobody rotates.
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
